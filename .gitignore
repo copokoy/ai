@@ -1,0 +1,12 @@
+# Rahasia (API key, token bot)
+.env
+
+# File sesi Telegram
+*.session
+*.session-journal
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
