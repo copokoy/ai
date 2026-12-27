@@ -3,3 +3,4 @@ tgcrypto
 fal-client>=1.1.0
 httpx
 python-dotenv
+segno

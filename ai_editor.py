@@ -9,8 +9,15 @@ import fal_client
 import httpx
 
 
+GENERIC_MESSAGE = "Layanan edit sedang bermasalah. Coba lagi beberapa saat lagi."
+
+
 class AIEditError(Exception):
-    """Error yang pesannya aman untuk ditampilkan ke user."""
+    """str(e) berisi detail untuk log; `user_message` aman ditampilkan ke user."""
+
+    def __init__(self, detail: str, user_message: str = GENERIC_MESSAGE):
+        super().__init__(detail)
+        self.user_message = user_message
 
 
 class FalEditor:
@@ -42,9 +49,9 @@ class FalEditor:
         try:
             result = await self.client.subscribe(self.model, arguments=args, client_timeout=self.timeout)
         except fal_client.FalClientHTTPError as e:
-            raise AIEditError(self._error_message(e)) from e
+            raise self._http_error(e) from e
         except fal_client.FalClientTimeoutError as e:
-            raise AIEditError("AI terlalu lama merespons. Coba lagi.") from e
+            raise AIEditError(f"Timeout: {e}", "AI terlalu lama merespons. Coba lagi.") from e
         except (httpx.HTTPError, OSError) as e:
             raise AIEditError(f"Gagal menghubungi fal.ai: {e}") from e
 
@@ -52,7 +59,9 @@ class FalEditor:
         url = images[0].get("url") if images else None
         if not url:
             reason = ((result or {}).get("description") or "").strip()
-            raise AIEditError(reason or "AI tidak mengembalikan gambar. Coba foto lain.")
+            raise AIEditError(
+                f"Tidak ada gambar: {reason or '-'}", reason or "AI tidak mengembalikan gambar. Coba foto lain."
+            )
 
         # Hasil sync_mode berupa data URI: "data:image/jpeg;base64,...."
         if url.startswith("data:"):
@@ -68,16 +77,17 @@ class FalEditor:
         return resp.content
 
     @staticmethod
-    def _error_message(e: "fal_client.FalClientHTTPError") -> str:
-        if isinstance(e.message, list):  # error validasi (422): daftar pesan
-            text = "; ".join(str(d.get("msg", d)) if isinstance(d, dict) else str(d) for d in e.message)
-        else:
-            text = str(e.message)
-        if any(w in text.lower() for w in ("insufficient", "balance", "locked")):
-            return "Saldo fal.ai habis. Isi ulang saldo dulu."
-        friendly = {
-            401: "API key fal.ai salah atau tidak aktif.",
-            403: "Akses ditolak. Cek API key atau saldo fal.ai.",
-            429: "Terlalu banyak permintaan. Coba lagi sebentar lagi.",
-        }
-        return friendly.get(e.status_code, f"{text} (kode {e.status_code})")
+    def _http_error(e: "fal_client.FalClientHTTPError") -> AIEditError:
+        """Masalah saldo, API key, dan server hanya masuk log. User cukup tahu soal fotonya sendiri."""
+        # Error 422 berupa daftar masalah. Field "input" dibuang karena bisa berisi foto user.
+        items = [d for d in e.message if isinstance(d, dict)] if isinstance(e.message, list) else []
+        text = "; ".join(f"{d.get('type')} {d.get('loc')}: {d.get('msg')}" for d in items) or e.message
+        detail = f"HTTP {e.status_code}: {text}"
+        types = {d.get("type") for d in items} | {e.error_type}
+        if "content_policy_violation" in types:
+            return AIEditError(detail, "Foto ini ditolak filter keamanan AI. Coba foto lain.")
+        if "no_media_generated" in types:
+            return AIEditError(detail, "AI tidak bisa menghasilkan gambar dari foto ini. Coba foto lain.")
+        if e.status_code == 429:
+            return AIEditError(detail, "Terlalu banyak permintaan. Coba lagi sebentar lagi.")
+        return AIEditError(detail)

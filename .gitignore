@@ -5,6 +5,10 @@
 *.session
 *.session-journal
 
+# Database bot (saldo user & tagihan)
+*.db
+*.db-*
+
 # Python
 __pycache__/
 *.pyc
