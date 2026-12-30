@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 os.environ.update(
     API_ID="1", API_HASH="a", BOT_TOKEN="1:a", FAL_KEY="k", DB_PATH=":memory:",
-    PAYMENT_API_URL="https://pay.invalid", PAYMENT_API_KEY="k", PAYMENT_USERNAME="toko",
+    PAYMENT_API_URL="https://pay.invalid", PAYMENT_API_KEY="k", PAYMENT_USERNAME="toko", OWNER_ID="",
 )  # fmt: skip
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -163,6 +163,16 @@ class BotTest(unittest.IsolatedAsyncioTestCase):
             await bot.handle_photo(None, message)
         self.editor.edit.assert_awaited_once()
         self.assertIn("per hari", message.reply.await_args.args[0])
+
+    async def test_owner_is_free_and_unlimited(self):
+        with patch.object(bot, "OWNER_IDS", {USER}), patch.object(bot, "DAILY_LIMIT", 1):
+            for _ in range(4):
+                await bot.handle_photo(None, self.message())
+            message = self.message()
+            await bot.balance(None, message)
+        self.assertEqual(self.editor.edit.await_count, 4)
+        self.assertEqual(self.storage.credits(USER), 2)
+        self.assertIn("gratis", message.reply.await_args.args[0])
 
     async def test_failed_status_message_does_not_lock_user(self):
         message = self.message()

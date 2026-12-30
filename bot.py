@@ -35,6 +35,8 @@ RESOLUTION = os.getenv("RESOLUTION") or None  # kosong = 1K (paling murah)
 
 FREE_CREDITS = int(os.getenv("FREE_CREDITS") or 2)  # kredit gratis untuk user baru
 DAILY_LIMIT = int(os.getenv("DAILY_LIMIT") or 20)  # maksimal foto per user per hari
+# ID Telegram pemilik bot: gratis tanpa kredit dan tanpa batas harian. Boleh lebih dari satu, pisahkan koma.
+OWNER_IDS = {int(x) for x in os.getenv("OWNER_ID", "").split(",") if x.strip()}
 PACKAGES = {5: 10_000, 15: 25_000, 35: 50_000}  # jumlah foto: harga (Rp)
 MAX_ACTIVE_PAYMENTS = 3  # tagihan belum dibayar per user
 
@@ -57,15 +59,18 @@ def rupiah(amount: int) -> str:
     return f"Rp{amount:,}".replace(",", ".")
 
 
+def credit_text(user_id: int) -> str:
+    return "gratis tanpa batas (pemilik bot)" if user_id in OWNER_IDS else f"{storage.credits(user_id)} foto"
+
+
 # ===================== PERINTAH =====================
 
 
 @app.on_message(filters.private & filters.command("start"))
 async def start(_, message: Message):
-    credits = storage.credits(message.from_user.id)
     await message.reply(
         "👋 Halo! Kirimkan foto kamu, nanti saya edit otomatis pakai AI.\n\n"
-        f"1 foto = 1 kredit. Kredit kamu sekarang: {credits}\n\n"
+        f"1 foto = 1 kredit. Kredit kamu sekarang: {credit_text(message.from_user.id)}\n\n"
         "/beli - beli kredit\n"
         "/saldo - lihat sisa kredit\n"
         "/cek - cek pembayaran yang belum masuk"
@@ -74,7 +79,7 @@ async def start(_, message: Message):
 
 @app.on_message(filters.private & filters.command("saldo"))
 async def balance(_, message: Message):
-    await message.reply(f"💳 Kredit kamu: {storage.credits(message.from_user.id)} foto")
+    await message.reply(f"💳 Kredit kamu: {credit_text(message.from_user.id)}")
 
 
 @app.on_message(filters.private & filters.command("beli"))
@@ -227,10 +232,11 @@ async def handle_photo(_, message: Message):
     if user_id in busy_users:
         await message.reply("⏳ Foto kamu sebelumnya masih diproses, tunggu sebentar ya.")
         return
-    if storage.credits(user_id) < 1:
+    is_owner = user_id in OWNER_IDS
+    if not is_owner and storage.credits(user_id) < 1:
         await message.reply("💳 Kredit kamu habis. Ketik /beli untuk membeli kredit.")
         return
-    if storage.usage_today(user_id) >= DAILY_LIMIT:
+    if not is_owner and storage.usage_today(user_id) >= DAILY_LIMIT:
         await message.reply(f"🚫 Batas {DAILY_LIMIT} foto per hari sudah tercapai. Coba lagi besok ya.")
         return
 
@@ -253,7 +259,8 @@ async def handle_photo(_, message: Message):
         out.name = "hasil.jpg"
         await message.reply_photo(out)
         sent = True
-        storage.use_credit(user_id)
+        if not is_owner:
+            storage.use_credit(user_id)
         log.info("Berhasil edit foto untuk user %s", user_id)
 
     except AIEditError as e:
