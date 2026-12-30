@@ -49,6 +49,8 @@ python bot.py
 - `AI_MODEL`: default `google/nano-banana-3/edit`. Bisa diganti model edit lain di fal
   asalkan model itu memakai field `image_urls` (cek di tab API halaman modelnya).
 - `RESOLUTION`: kosong = 1K (paling murah). `2K`/`4K` = lebih tajam tapi lebih mahal.
+- `OWNER_ID`: ID Telegram pemilik bot (angka, bukan username). Edit gratis tanpa kredit dan tanpa batas harian;
+  biaya fal.ai tetap berjalan. Lebih dari satu: pisahkan dengan koma. Restart bot setelah mengubahnya.
 - `FREE_CREDITS`: kredit gratis untuk user baru, sekali per akun Telegram (default 2).
 - `DAILY_LIMIT`: maksimal foto per user per hari, reset 00.00 WIB (default 20).
 - `DB_PATH`: lokasi database (default `bot.db` di folder bot).
